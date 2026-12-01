@@ -1,3 +1,8 @@
+# 2.1.6 - Valheim 1.0.32 Update & Dependency Alignment
+* **Dependency & Engine Alignment**:
+  * Updated internalized dependency `Vapok.Valheim.Common` to 3.1032.1.
+  * Aligned game assembly references to Valheim 1.0.32 (Jotunn 2.30.3).
+
 # 2.1.5 - Dedicated Server Crop, Mead & Pickable Timer Sync Fix
 * **Client/Server Partial Sleep Boost Synchronization (`SleepTracker.cs`, `SleepHudView.cs`, `BetterSleepBruh.cs`, `ZNet.cs`)**:
   * Resolved [GitHub Issue #7](https://github.com/Vapok/BetterSleepBruh/issues/7) where `SleepTracker.TotalPartialSleepBoostSeconds` defaulted to `0.0` on client launch prior to receiving `BSB_SyncSleepBoostTotal` from the server, causing client-owned `Plant`, `Fermenter`, and `Pickable` instances to reset their stored ZDO checkpoint (`BSB_LastBoostChecked`, `BSB_FermenterBoostChecked`, `BSB_PickableBoostChecked`) to `0` and subsequently shift `s_plantTime`, `s_startTime`, and `s_pickedTime` forward by the server's entire historical boost total.
