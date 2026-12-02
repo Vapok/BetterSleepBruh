@@ -1,9 +1,13 @@
-# 2.1.6 - Valheim 1.0.32 Update & Dependency Alignment
-* **Compatibility**: Updated dependencies for Valheim 1.0.32 stability.
+# 2.1.7 - Store Packaging & Dependency Alignment
+* **Compatibility**: Updated internal dependencies and store build packaging.
 
 <details>
 <summary><b>2.0 Changelog History (Valheim Release)</b> (<i>click to expand</i>)</summary>
 
+
+
+### 2.1.6 - Valheim 1.0.32 Update & Dependency Alignment
+* **Compatibility**: Updated dependencies for Valheim 1.0.32 stability.
 
 ### 2.1.5 - Dedicated Server Crop, Mead & Pickable Timer Sync Fix
 * **Crop, Mead & Pickable Timers**: Fixed a bug on multiplayer and dedicated servers where logging out and back in with timer protections enabled caused remaining grow, fermentation, and respawn times to jump backward and increase instead of counting down.
