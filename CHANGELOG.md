@@ -1,8 +1,17 @@
-# 2.1.7 - Store Packaging & Dependency Alignment
-* **Compatibility**: Updated internal dependencies and store build packaging.
+# 2.1.8 - Ocean Calming, Boat Protection & Server Bot Fixes
+* **Ocean Calming**: Fixed ocean calming so both big ocean waves and visible water waves flatten down to the configured Ocean Calm Multiplier during partial sleep, while keeping wind and sailing speed normal.
+* **Boat Wave Damage**: Fixed wave timing running too fast during partial sleep and snapping forward when sleep ends, which caused boats to take wave impact damage even with boat protection enabled.
+* **Boat Protection Settings**: Prevent Boat Sleep Impact Damage and Suppress Boat Impact Screen Shake now work independently when toggled separately, with a short grace window while waves return to normal.
+* **Multiplayer Sync**: Improved how clients receive sleep status from the server so ocean and boat protections stay active even if the sleep bar UI is hidden or moved by another mod.
+* **Dedicated Server Night Skip**: Fixed an issue where server mods that add a fake bot to the F2 player list (such as ServerRestart) prevented night from skipping when all real players were in bed.
 
 <details>
 <summary><b>2.0 Changelog History (Valheim Release)</b> (<i>click to expand</i>)</summary>
+
+
+
+### 2.1.7 - Store Packaging & Dependency Alignment
+* **Compatibility**: Updated internal dependencies and store build packaging.
 
 
 

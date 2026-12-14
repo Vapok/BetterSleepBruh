@@ -27,7 +27,7 @@ namespace BetterSleepBruh
         //Module Constants
         private const string _pluginId = "vapok.mods.BetterSleepBruh";
         private const string _displayName = "BetterSleepBruh";
-        private const string _version = "2.1.7";
+        private const string _version = "2.1.8";
         
         //Class Features
         private SleepHudView _sleepHud;
@@ -118,8 +118,21 @@ namespace BetterSleepBruh
                 return;
 
             CancelInvoke(nameof(WaitForGame));
-            
+
+            EnsureClientSyncAttached();
             InvokeRepeating(nameof(TryBuildSleepHud), 0f, 0.25f);
+        }
+
+        private void EnsureClientSyncAttached()
+        {
+            if (Game.instance == null)
+                return;
+
+            if (Jotunn.Managers.GUIManager.IsHeadless() || (ZNet.instance != null && ZNet.instance.IsDedicated()))
+                return;
+
+            if (Game.instance.GetComponent<SleepClientSync>() == null)
+                Game.instance.gameObject.AddComponent<SleepClientSync>();
         }
 
         private void WaitForZNet()
@@ -201,6 +214,8 @@ namespace BetterSleepBruh
             {
                 bool isSleepWindow = EnvMan.instance != null && EnvManPatches.IsInSleepWindow(EnvMan.instance);
                 _sleepHud.gameObject.SetActive(isSleepWindow);
+                if (SleepClientSync.Instance != null)
+                    SleepClientSync.Instance.AttachHud(_sleepHud);
                 return;
             }
 
@@ -233,6 +248,8 @@ namespace BetterSleepBruh
             if (!Player.m_localPlayer || !ZNetScene.instance || !Game.instance)
                 return;
 
+            EnsureClientSyncAttached();
+
             if (_sleepHud == null)
             {
                 if (!IsInvoking(nameof(TryBuildSleepHud)))
@@ -240,10 +257,6 @@ namespace BetterSleepBruh
                     _sleepHudBuildAttempts = 0;
                     InvokeRepeating(nameof(TryBuildSleepHud), 0f, 0.25f);
                 }
-            }
-            else if (!ZNet.instance.IsServer() && !SleepTracker.HasSyncedBoostTotal)
-            {
-                _sleepHud.EnsureBoostTotalSynced(Time.unscaledDeltaTime);
             }
         }
 

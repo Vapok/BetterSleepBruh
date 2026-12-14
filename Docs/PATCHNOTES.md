@@ -1,3 +1,16 @@
+# 2.1.8 - Ocean Calming, Boat Protection & Server Bot Fixes
+* **Ocean Wave Calming (`WaterVolumePatches.cs`, Fixes [GitHub Issue #8](https://github.com/Vapok/BetterSleepBruh/issues/8))**:
+  * Replaced the `WaterVolume.GetWaterSurface` prefix (which only scaled `waveFactor`, affecting 4 minor ripples / 6.4% of CPU wave height and 0% of GPU water rendering) with a frame-guarded `WaterVolume.StaticUpdate` postfix scaling `WaterVolume.s_globalWind1.w` and `WaterVolume.s_globalWind2.w` by `_currentCalmFactor`. This scales all 10 physical waves (`waveFactorBig` swells and `waveFactor` ripples) across `Ship`, `Floating`, and `Fish`.
+  * Added an `EnvMan.UpdateWindTransition` postfix (guarded with `GUIManager.IsHeadless()`) to re-upload `_GlobalWind1` and `_GlobalWind2` shader uniforms with `.w * _currentCalmFactor`, keeping rendered ocean waves matched 1:1 with calmed physics while leaving `EnvMan.m_wind`, `m_clothWindZone`, and `_GlobalWindForce` untouched.
+* **Continuous Decoupled Wave Clock & Boat Protection (`WaterVolumePatches.cs`, `ShipPatches.cs`, Fixes [GitHub Issue #8](https://github.com/Vapok/BetterSleepBruh/issues/8))**:
+  * Fixed `WaterVolume.UpdateWaterTime` advancing wave time 3x per frame (called from `MonoUpdaters` in `FixedUpdate`, `Update`, and `LateUpdate`) and eliminated the instantaneous phase snap-back when `SleepTracker.CurrentExtraRate` returned to `0.0`.
+  * Replaced wave time decoupling with a frame-guarded continuous clock (`_decoupledWaterTime`) anchored to `(ZNet.instance.GetTimeSeconds() - SleepTracker.TotalPartialSleepBoostSeconds) % 86400.0` with capped post-sleep convergence (`0.5s/s`) and session reset cleanup via `WaterVolumePatches.ResetState()`.
+  * Extended `Ship.UpdateWaterForce` protection via `WaterVolumePatches.IsBoatProtectionActive` (covering active boost, calm ramp-back, a 2.0s post-sleep grace window, and a 1.0s initial boost sync grace window) and separated `PreventBoatSleepImpactDamage` from `SuppressBoatImpactScreenShake` so each toggle operates independently.
+* **Decoupled Client Sleep RPC Sync (`SleepClientSync.cs`, `SleepHudView.cs`, `BetterSleepBruh.cs`)**:
+  * Moved client `ZRoutedRpc` registrations (`RPC_SleepingPlayerInfo`, `RPC_StartSleep`, `RPC_StopSleep`, `BSB_SyncSleepBoostTotal`) and sync retry loop off `SleepHudView` onto a dedicated non-UI `SleepClientSync` MonoBehaviour attached to `Game.instance.gameObject` on non-headless/non-dedicated clients.
+* **Server Fake Player Bot Fix (`SleepTracker.cs`, Fixes [GitHub Issue #6](https://github.com/Vapok/BetterSleepBruh/issues/6))**:
+  * Removed `ZNet.GetNrOfPlayers()` / `Math.Max(zdosCount, sessionPlayers)` from `SleepTracker.GetSleepOccupancyCounts`, counting only real character ZDOs from `ZNet.GetAllCharacterZDOS()` (matching vanilla `Game.EverybodyIsTryingToSleep()`). Prevents synthetic `ZNet.m_players` entries injected by mods such as `Tristan/ServerRestart` from blocking full night skips.
+
 # 2.1.7 - Store Packaging & Dependency Alignment
 * **Dual-Flavor Store Build Pipeline**:
   * Updated internalized dependency `Vapok.Valheim.Common` to `3.1032.2`.

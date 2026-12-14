@@ -43,40 +43,21 @@ public sealed class SleepHudView : MonoBehaviour
     private static readonly Color32 BoostYellow = new(255, 183, 91, 255);
 
     private const float StripHeightPx = 40f;
-    private const float SyncRetryIntervalSeconds = 1f;
-
-    private bool _rpcsRegistered;
-    private float _syncRetryTimer;
 
     private void Awake()
     {
-        BetterSleepBruh.Log.Debug($"SleepHudView Is Awoken");
-        RegisterRpcs();
+        BetterSleepBruh.Log.Debug("SleepHudView Is Awoken");
     }
 
     private void Start()
     {
         BetterSleepBruh.Log.Debug("[CLIENT] SleepHudView Is Starting");
-        RegisterRpcs();
-        RequestOrSyncInitialState();
-    }
-
-    private void RegisterRpcs()
-    {
-        if (_rpcsRegistered || ZRoutedRpc.instance == null)
-            return;
-
-        BetterSleepBruh.Log.Debug("[CLIENT] Registering SleepHudView RPCs");
-        ZRoutedRpc.instance.Register<int, int, double>("RPC_SleepingPlayerInfo", RPC_SleepingPlayerInfo);
-        ZRoutedRpc.instance.Register("RPC_StartSleep", RPC_StartSleep);
-        ZRoutedRpc.instance.Register("RPC_StopSleep", RPC_StopSleep);
-        ZRoutedRpc.instance.Register<double>("BSB_SyncSleepBoostTotal", RPC_SyncSleepBoostTotal);
-        _rpcsRegistered = true;
+        SyncFromState();
     }
 
     private void OnEnable()
     {
-        RequestOrSyncInitialState();
+        SyncFromState();
     }
 
     private void OnDisable()
@@ -99,7 +80,7 @@ public sealed class SleepHudView : MonoBehaviour
         _arrowImages[2].color = (step == 2) ? (Color)BoostYellow : ArrowDimTint;
     }
 
-    private void RequestOrSyncInitialState()
+    private void SyncFromState()
     {
         if (SleepTracker.Instance != null)
         {
@@ -112,61 +93,24 @@ public sealed class SleepHudView : MonoBehaviour
             {
                 gameObject.SetActive(false);
             }
-        }
-        else if (ZRoutedRpc.instance != null)
-        {
-            long serverPeerId = ZRoutedRpc.instance.GetServerPeerID();
-            if (serverPeerId != 0L)
-            {
-                _syncRetryTimer = 0f;
-                ZRoutedRpc.instance.InvokeRoutedRPC(serverPeerId, "RPC_RequestSleepingPlayerInfo");
-            }
-        }
-    }
-
-    public void EnsureBoostTotalSynced(float dt)
-    {
-        if (SleepTracker.HasSyncedBoostTotal)
             return;
+        }
 
-        RegisterRpcs();
-
-        _syncRetryTimer += dt;
-        if (_syncRetryTimer < SyncRetryIntervalSeconds)
-            return;
-
-        _syncRetryTimer = 0f;
-        if (ZRoutedRpc.instance != null)
+        if (SleepTracker.CurrentPlayerCount > 0)
         {
-            long serverPeerId = ZRoutedRpc.instance.GetServerPeerID();
-            if (serverPeerId != 0L)
-            {
-                ZRoutedRpc.instance.InvokeRoutedRPC(serverPeerId, "RPC_RequestSleepingPlayerInfo");
-            }
+            Refresh(SleepTracker.CurrentPlayerCount, SleepTracker.CurrentSleepingCount);
+        }
+
+        if (SleepClientSync.Instance != null && !SleepTracker.HasSyncedBoostTotal)
+        {
+            SleepClientSync.Instance.RequestInitialState();
         }
     }
 
-    private void RPC_SyncSleepBoostTotal(long sender, double totalBoost)
+    internal void OnSleepingPlayerInfo(int totalPlayers, int playersSleeping)
     {
-        SleepTracker.TotalPartialSleepBoostSeconds = totalBoost;
-        SleepTracker.HasSyncedBoostTotal = true;
-    }
-
-    private void RPC_SleepingPlayerInfo(long sender, int totalPlayers, int playersSleeping, double sleepBoost)
-    {
-        SleepTracker.CurrentExtraRate = sleepBoost;
-
         if (Player.m_localPlayer == null)
             return;
-
-        if (ConfigRegistry.IsPlayerCountTestingActive)
-            BetterSleepBruh.Log.Debug($"[BetterSleepBruh TESTING] HUD total={totalPlayers} sleeping={playersSleeping} extraRate={sleepBoost}");
-        else
-        {
-            BetterSleepBruh.Log.Debug($"[CLIENT] Total Players: {totalPlayers}");
-            BetterSleepBruh.Log.Debug($"[CLIENT] Players Sleeping: {playersSleeping}");
-            BetterSleepBruh.Log.Debug($"[CLIENT] Sleep Boost (extra rate × dt): {sleepBoost}");
-        }
 
         if (!gameObject.activeSelf && (EnvMan.instance == null || EnvManPatches.IsInSleepWindow(EnvMan.instance)))
         {
@@ -176,46 +120,26 @@ public sealed class SleepHudView : MonoBehaviour
         Refresh(totalPlayers, playersSleeping);
     }
 
-    private void RPC_StartSleep(long sender)
+    internal void OnStartSleep()
     {
         if (Player.m_localPlayer == null)
             return;
 
-        BetterSleepBruh.Log.Debug($"[CLIENT] Start Sleep");
+        BetterSleepBruh.Log.Debug("[CLIENT] Start Sleep");
 
         gameObject.SetActive(true);
     }
 
-    private void RPC_StopSleep(long sender)
+    internal void OnStopSleep()
     {
-        SleepTracker.CurrentExtraRate = 0.0;
-
-        if (Player.m_localPlayer == null)
-            return;
-
-        BetterSleepBruh.Log.Debug($"[CLIENT] Stop Sleep");
-
         _isBoosting = false;
         if (_arrowChaserGo != null && _arrowChaserGo.activeSelf)
             _arrowChaserGo.SetActive(false);
         if (_bedIconGo != null && !_bedIconGo.activeSelf)
             _bedIconGo.SetActive(true);
 
-        if (EnvMan.instance == null || !EnvMan.instance.IsTimeSkipping())
-        {
-            Player player = Player.m_localPlayer;
-            if (player != null)
-            {
-                player.SetSleeping(false);
-                if (player.InBed())
-                {
-                    player.AttachStop();
-                }
-                player.m_wakeupTime = ZNet.instance != null ? ZNet.instance.GetTimeSeconds() : 0.0;
-            }
-        }
-
-        gameObject.SetActive(false);
+        if (Player.m_localPlayer != null)
+            gameObject.SetActive(false);
     }
 
     

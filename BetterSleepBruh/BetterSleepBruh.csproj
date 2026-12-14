@@ -121,6 +121,7 @@
         </Reference>
     </ItemGroup>
     <ItemGroup>
+        <Compile Include="Components\SleepClientSync.cs" />
         <Compile Include="Components\SleepHudView.cs" />
         <Compile Include="Components\SleepTracker.cs" />
         <Compile Include="Configuration\ConfigRegistry.cs" />
