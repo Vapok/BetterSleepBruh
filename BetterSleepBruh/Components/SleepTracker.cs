@@ -17,8 +17,8 @@ public class SleepTracker : MonoBehaviour
     public static double CurrentExtraRate { get; internal set; }
     public static double TotalPartialSleepBoostSeconds { get; internal set; }
     public static bool HasSyncedBoostTotal { get; internal set; }
-    public static int CurrentPlayerCount { get; private set; }
-    public static int CurrentSleepingCount { get; private set; }
+    public static int CurrentPlayerCount { get; internal set; }
+    public static int CurrentSleepingCount { get; internal set; }
     public static bool AllPlayersSleeping => CurrentPlayerCount > 0 && CurrentSleepingCount >= CurrentPlayerCount;
 
     public static double LastPartialSleepExtraRate => CurrentExtraRate;
@@ -30,6 +30,7 @@ public class SleepTracker : MonoBehaviour
         HasSyncedBoostTotal = false;
         CurrentPlayerCount = 0;
         CurrentSleepingCount = 0;
+        WaterVolumePatches.ResetState();
     }
 
     private bool _lastCanSleep;
@@ -53,9 +54,7 @@ public class SleepTracker : MonoBehaviour
         try
         {
             List<ZDO> zdos = znet.GetAllCharacterZDOS();
-            int sessionPlayers = znet.GetNrOfPlayers();
-            int zdosCount = zdos != null ? zdos.Count : 0;
-            int realTotal = Math.Max(zdosCount, sessionPlayers);
+            int realTotal = zdos != null ? zdos.Count : 0;
             playerCount = ConfigRegistry.GetEffectiveTotalPlayersForMod(realTotal);
 
             int realSleeping = 0;
