@@ -23,12 +23,14 @@ internal static class ZNetPatches
             double extraRate = SleepTracker.CurrentExtraRate;
             if (extraRate <= 0.0)
             {
-                if (_timeSyncTimer > 0f)
-                {
-                    _timeSyncTimer = TimeSyncInterval;
-                    SyncNetTimeToPeers(__instance, 0f);
-                }
-                _timeSyncTimer = 0f;
+                FlushPeerSync(__instance);
+                return;
+            }
+
+            if (EnvMan.instance == null || !EnvManPatches.IsInSleepWindow(EnvMan.instance))
+            {
+                FlushPeerSync(__instance);
+                SleepTracker.Instance.HandleMorningReached();
                 return;
             }
 
@@ -49,13 +51,8 @@ internal static class ZNetPatches
 
             if (time >= morningStartSec)
             {
-                __instance.SetNetTime(morningStartSec);
-                if (_timeSyncTimer > 0f)
-                {
-                    _timeSyncTimer = TimeSyncInterval;
-                    SyncNetTimeToPeers(__instance, 0f);
-                }
-                _timeSyncTimer = 0f;
+                FlushPeerSync(__instance);
+                SleepTracker.Instance.HandleMorningReached();
                 return;
             }
 
@@ -75,13 +72,35 @@ internal static class ZNetPatches
 
             double boostDelta = dt * effectiveExtraRate;
             double appliedBoost = Math.Min(boostDelta, remainingToMorning);
-            __instance.SetNetTime(time + appliedBoost);
+            double newTime = time + appliedBoost;
+            __instance.SetNetTime(newTime);
 
             if (appliedBoost > 0.0)
             {
                 SleepTracker.TotalPartialSleepBoostSeconds += appliedBoost;
+            }
+
+            if (newTime >= morningStartSec)
+            {
+                _timeSyncTimer = TimeSyncInterval;
+                SyncNetTimeToPeers(__instance, 0f);
+                _timeSyncTimer = 0f;
+                SleepTracker.Instance.HandleMorningReached();
+            }
+            else if (appliedBoost > 0.0)
+            {
                 SyncNetTimeToPeers(__instance, dt);
             }
+        }
+
+        private static void FlushPeerSync(ZNet znet)
+        {
+            if (_timeSyncTimer > 0f)
+            {
+                _timeSyncTimer = TimeSyncInterval;
+                SyncNetTimeToPeers(znet, 0f);
+            }
+            _timeSyncTimer = 0f;
         }
 
         private static void SyncNetTimeToPeers(ZNet znet, float dt)

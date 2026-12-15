@@ -68,6 +68,12 @@ public sealed class SleepHudView : MonoBehaviour
 
     private void Update()
     {
+        if (EnvMan.instance != null && !EnvManPatches.IsInSleepWindow(EnvMan.instance))
+        {
+            OnStopSleep();
+            return;
+        }
+
         if (!_isBoosting || _arrowImages == null || _arrowImages.Length < 3)
             return;
 
@@ -112,7 +118,13 @@ public sealed class SleepHudView : MonoBehaviour
         if (Player.m_localPlayer == null)
             return;
 
-        if (!gameObject.activeSelf && (EnvMan.instance == null || EnvManPatches.IsInSleepWindow(EnvMan.instance)))
+        if (EnvMan.instance != null && !EnvManPatches.IsInSleepWindow(EnvMan.instance))
+        {
+            OnStopSleep();
+            return;
+        }
+
+        if (!gameObject.activeSelf)
         {
             gameObject.SetActive(true);
         }
@@ -222,9 +234,9 @@ public sealed class SleepHudView : MonoBehaviour
         _lastRefreshedTotal = totalPlayers;
         _lastRefreshedSleeping = playersSleeping;
 
-        double pct = GetBonusLabelPercent(totalPlayers, playersSleeping);
+        double pct = SleepTracker.CurrentExtraRate > 0.0 ? GetBonusLabelPercent(totalPlayers, playersSleeping) : 0.0;
         double maxPct = ConfigRegistry.BonusMultiplier != null ? ConfigRegistry.BonusMultiplier.Value * 100.0 : 60.0;
-        bool isBoosting = totalPlayers > 1 && playersSleeping > 0 && playersSleeping < totalPlayers && pct > 0.0001;
+        bool isBoosting = SleepTracker.CurrentExtraRate > 0.0 && totalPlayers > 1 && playersSleeping > 0 && playersSleeping < totalPlayers && pct > 0.0001;
         _isBoosting = isBoosting;
         _boostFraction = isBoosting && maxPct > 0.0 ? Mathf.Clamp01((float)(pct / maxPct)) : 0f;
 

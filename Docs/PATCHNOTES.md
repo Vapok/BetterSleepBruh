@@ -1,3 +1,15 @@
+# 2.1.9 - Wave Speed, Morning Wake-Up & Sleep HUD Fixes
+* **Monotonic Real-Time Wave Clock (`WaterVolumePatches.cs`, Fixes [GitHub Issue #9](https://github.com/Vapok/BetterSleepBruh/issues/9))**:
+  * Replaced `Time.deltaTime` inside `UpdateCalmAndGraceState` and `UpdateWaterTimePatch` (which was invoked from `MonoUpdaters.FixedUpdate` where `Time.deltaTime` returns `0.02f`, causing 1.6x-1.8x wave speed at >50 FPS) with monotonic `Time.timeAsDouble` deltas capped at `0.25s`.
+  * Reduced post-sleep drift convergence from `0.5s/s` to an imperceptible `0.02s/s` for small drift (`<= 10s`), kept large-drift snapping disabled while `Ship.GetLocalShip() != null`, and synced `_decoupledWaterTime` cleanly during vanilla full-sleep `EnvMan.IsTimeSkipping()`.
+* **Seasons-Safe Morning Cap & Unsmoothed Day Fraction (`EnvMan.cs`, `SleepTracker.cs`, `ZNet.cs`, Fixes [GitHub Issue #10](https://github.com/Vapok/BetterSleepBruh/issues/10))**:
+  * Added `EnvManPatches.GetTrueDayFraction(EnvMan)` computed directly from `ZNet.instance.GetTimeSeconds()` passed through `envMan.RescaleDayFraction(...)`, eliminating `m_smoothDayFraction` exponential lerp lag while preserving `shudnal.Seasons` custom day/night lengths.
+  * Replaced hardcoded `dayLen * 0.15` arithmetic in `SleepTracker.GetNextMorningCapSeconds()` with `env.GetDay(timeSeconds)` and `env.GetMorningStartSec(...)` directly, preventing summer sunrise offsets (`< 0.15`) from returning today's morning and deadlocking time at 6:00 AM.
+  * Removed backward `__instance.SetNetTime(morningStartSec)` clamping in `ZNetPatches.UpdateNetTime.Postfix` and added `SleepTracker.HandleMorningReached()` so morning stops boost and dispatches `RPC_StopSleep` on the exact frame morning is reached.
+* **Post-TimeSkip Sleep HUD Cleanup (`SleepTracker.cs`, `Game.cs`, `SleepHudView.cs`)**:
+  * Added `_pendingStopSleepAfterSkip` in `SleepTracker` and invoked `HandleMorningReached()` when `GamePatches.UpdateSleepingPatch` finishes a full skip (`!EnvMan.instance.IsTimeSkipping()`), guaranteeing `RPC_StopSleep` hides the HUD after full night skips.
+  * Gated `SleepHudView.Update()` and `OnSleepingPlayerInfo()` on `EnvManPatches.IsInSleepWindow` and gated `SleepHudView.Refresh()` boost arrows and bonus text on `SleepTracker.CurrentExtraRate > 0.0`.
+
 # 2.1.8 - Ocean Calming, Boat Protection & Server Bot Fixes
 * **Ocean Wave Calming (`WaterVolumePatches.cs`, Fixes [GitHub Issue #8](https://github.com/Vapok/BetterSleepBruh/issues/8))**:
   * Replaced the `WaterVolume.GetWaterSurface` prefix (which only scaled `waveFactor`, affecting 4 minor ripples / 6.4% of CPU wave height and 0% of GPU water rendering) with a frame-guarded `WaterVolume.StaticUpdate` postfix scaling `WaterVolume.s_globalWind1.w` and `WaterVolume.s_globalWind2.w` by `_currentCalmFactor`. This scales all 10 physical waves (`waveFactorBig` swells and `waveFactor` ripples) across `Ship`, `Floating`, and `Fish`.
