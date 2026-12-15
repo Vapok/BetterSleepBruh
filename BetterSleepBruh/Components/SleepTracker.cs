@@ -34,6 +34,7 @@ public class SleepTracker : MonoBehaviour
     }
 
     private bool _lastCanSleep;
+    private bool _pendingStopSleepAfterSkip;
     private int _lastBroadcastTotal = -1;
     private int _lastBroadcastSleeping = -1;
     private double _lastBroadcastExtraRate = -1.0;
@@ -96,9 +97,46 @@ public class SleepTracker : MonoBehaviour
 
         EnvMan env = EnvMan.instance;
         double timeSeconds = ZNet.instance.GetTimeSeconds();
-        double dayLen = env.m_dayLengthSec;
-        int day = env.GetDay(timeSeconds - dayLen * 0.150000005960464);
-        return env.GetMorningStartSec(day + 1);
+        int currentDay = env.GetDay(timeSeconds);
+        double todayMorning = env.GetMorningStartSec(currentDay);
+        if (timeSeconds < todayMorning)
+            return todayMorning;
+
+        return env.GetMorningStartSec(currentDay + 1);
+    }
+
+    internal void HandleMorningReached()
+    {
+        if (ZNet.instance == null || !ZNet.instance.IsServer())
+            return;
+
+        CanSleep = false;
+        CurrentExtraRate = 0.0;
+
+        bool isTimeSkipping = EnvMan.instance != null && EnvMan.instance.IsTimeSkipping();
+        if (isTimeSkipping)
+        {
+            if (_lastCanSleep)
+            {
+                _pendingStopSleepAfterSkip = true;
+                _lastCanSleep = false;
+            }
+            return;
+        }
+
+        if (_lastCanSleep || _pendingStopSleepAfterSkip)
+        {
+            _lastCanSleep = false;
+            _pendingStopSleepAfterSkip = false;
+            if (ZRoutedRpc.instance != null)
+            {
+                ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, "RPC_StopSleep");
+            }
+            _lastBroadcastTotal = -1;
+            _lastBroadcastSleeping = -1;
+            _lastBroadcastExtraRate = -1.0;
+            SaveData();
+        }
     }
 
     public static double ComputePartialSleepBoost()
@@ -305,6 +343,7 @@ public class SleepTracker : MonoBehaviour
 
         if (CanSleep && !_lastCanSleep)
         {
+            _pendingStopSleepAfterSkip = false;
             if (ZRoutedRpc.instance != null)
             {
                 ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, "RPC_StartSleep");
@@ -312,19 +351,9 @@ public class SleepTracker : MonoBehaviour
             RecalculateOccupancy(forceBroadcast: true);
         }
 
-        if (!CanSleep && _lastCanSleep)
+        if (!CanSleep && (_lastCanSleep || _pendingStopSleepAfterSkip))
         {
-            if (EnvMan.instance == null || !EnvMan.instance.IsTimeSkipping())
-            {
-                if (ZRoutedRpc.instance != null)
-                {
-                    ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, "RPC_StopSleep");
-                }
-            }
-            _lastBroadcastTotal = -1;
-            _lastBroadcastSleeping = -1;
-            _lastBroadcastExtraRate = -1.0;
-            SaveData();
+            HandleMorningReached();
         }
 
         _lastCanSleep = CanSleep;

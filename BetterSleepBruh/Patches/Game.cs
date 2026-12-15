@@ -34,6 +34,10 @@ internal static class GamePatches
                             BetterSleepBruh.Log.Warning($"Error while invoking SleepStop RPC: {ex.Message}");
                         }
                     }
+                    if (SleepTracker.Instance != null)
+                    {
+                        SleepTracker.Instance.HandleMorningReached();
+                    }
                 }
                 return false;
             }

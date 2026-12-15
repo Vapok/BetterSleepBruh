@@ -14,12 +14,15 @@ internal static class WaterVolumePatches
     private const float CalmFullThreshold = 0.9999f;
     private const float PostSleepGraceSeconds = 2.0f;
     private const float InitialSyncGraceSeconds = 1.0f;
-    private const double WaterTimeConvergenceRate = 0.5;
+    private const double WaterTimeConvergenceRate = 0.02;
+    private const double SmallDriftThresholdSeconds = 10.0;
+    private const double MaxRealDeltaSeconds = 0.25;
+    private const double MinDriftEpsilonSeconds = 0.001;
 
     private static float _currentCalmFactor = 1.0f;
-    private static int _lastCalmFrame = -1;
+    private static double _lastCalmRealTime = -1.0;
     private static double _decoupledWaterTime;
-    private static int _lastWaterTimeFrame = -1;
+    private static double _lastWaterRealTime = -1.0;
     private static bool _hasInitializedWaterTime;
     private static bool _hasSyncedInitialBoost;
     private static float _sleepGraceEndTime = -1f;
@@ -33,9 +36,9 @@ internal static class WaterVolumePatches
     internal static void ResetState()
     {
         _currentCalmFactor = 1.0f;
-        _lastCalmFrame = -1;
+        _lastCalmRealTime = -1.0;
         _decoupledWaterTime = 0.0;
-        _lastWaterTimeFrame = -1;
+        _lastWaterRealTime = -1.0;
         _hasInitializedWaterTime = false;
         _hasSyncedInitialBoost = false;
         _sleepGraceEndTime = -1f;
@@ -44,12 +47,6 @@ internal static class WaterVolumePatches
 
     private static void UpdateCalmAndGraceState()
     {
-        int currentFrame = Time.frameCount;
-        if (_lastCalmFrame == currentFrame)
-            return;
-
-        _lastCalmFrame = currentFrame;
-
         bool isBoosting = SleepTracker.CurrentExtraRate > 0.0;
         if (_wasBoostingLastFrame && !isBoosting)
         {
@@ -58,12 +55,27 @@ internal static class WaterVolumePatches
 
         _wasBoostingLastFrame = isBoosting;
 
+        double now = Time.timeAsDouble;
+        double realDt = 0.0;
+        if (_lastCalmRealTime < 0.0)
+        {
+            _lastCalmRealTime = now;
+        }
+        else if (now > _lastCalmRealTime)
+        {
+            realDt = Math.Min(now - _lastCalmRealTime, MaxRealDeltaSeconds);
+            _lastCalmRealTime = now;
+        }
+
+        if (realDt <= 0.0)
+            return;
+
         bool calmEnabled = ConfigRegistry.CalmOceanDuringSleep != null && ConfigRegistry.CalmOceanDuringSleep.Value;
         float target = calmEnabled && isBoosting
             ? (ConfigRegistry.OceanCalmMultiplier != null ? Mathf.Clamp01(ConfigRegistry.OceanCalmMultiplier.Value) : 0.5f)
             : 1.0f;
 
-        _currentCalmFactor = Mathf.MoveTowards(_currentCalmFactor, target, Time.deltaTime * CalmTransitionRate);
+        _currentCalmFactor = Mathf.MoveTowards(_currentCalmFactor, target, (float)realDt * CalmTransitionRate);
     }
 
     [HarmonyPatch(typeof(WaterVolume), nameof(WaterVolume.StaticUpdate))]
@@ -116,6 +128,7 @@ internal static class WaterVolumePatches
             {
                 _hasInitializedWaterTime = false;
                 _hasSyncedInitialBoost = false;
+                _lastWaterRealTime = -1.0;
                 return true;
             }
 
@@ -130,26 +143,32 @@ internal static class WaterVolumePatches
             if (wrappedTarget < 0.0)
                 wrappedTarget += DaySecondsDouble;
 
-            int currentFrame = Time.frameCount;
+            double now = Time.timeAsDouble;
 
             if (!_hasInitializedWaterTime)
             {
                 _decoupledWaterTime = wrappedTarget;
                 _hasInitializedWaterTime = true;
                 _hasSyncedInitialBoost = SleepTracker.HasSyncedBoostTotal;
-                _lastWaterTimeFrame = currentFrame;
+                _lastWaterRealTime = now;
             }
             else if (!_hasSyncedInitialBoost && SleepTracker.HasSyncedBoostTotal)
             {
                 _decoupledWaterTime = wrappedTarget;
                 _hasSyncedInitialBoost = true;
-                _lastWaterTimeFrame = currentFrame;
+                _lastWaterRealTime = now;
                 _sleepGraceEndTime = Mathf.Max(_sleepGraceEndTime, Time.time + InitialSyncGraceSeconds);
             }
-            else if (_lastWaterTimeFrame != currentFrame)
+            else if (EnvMan.instance != null && EnvMan.instance.IsTimeSkipping())
             {
-                _lastWaterTimeFrame = currentFrame;
-                _decoupledWaterTime = (_decoupledWaterTime + Time.deltaTime) % DaySecondsDouble;
+                _decoupledWaterTime = wrappedTarget;
+                _lastWaterRealTime = now;
+            }
+            else if (now > _lastWaterRealTime)
+            {
+                double realDt = Math.Min(now - _lastWaterRealTime, MaxRealDeltaSeconds);
+                _lastWaterRealTime = now;
+                _decoupledWaterTime = (_decoupledWaterTime + realDt) % DaySecondsDouble;
 
                 if (SleepTracker.CurrentExtraRate <= 0.0 && SleepTracker.HasSyncedBoostTotal)
                 {
@@ -159,14 +178,26 @@ internal static class WaterVolumePatches
                     else if (diff < -DaySecondsDouble * 0.5)
                         diff += DaySecondsDouble;
 
-                    double maxStep = WaterTimeConvergenceRate * Time.deltaTime;
-                    if (Math.Abs(diff) <= maxStep)
-                        _decoupledWaterTime = wrappedTarget;
-                    else
-                        _decoupledWaterTime = (_decoupledWaterTime + Math.Sign(diff) * maxStep) % DaySecondsDouble;
+                    double absDiff = Math.Abs(diff);
+                    if (absDiff > SmallDriftThresholdSeconds)
+                    {
+                        if (Ship.GetLocalShip() == null)
+                        {
+                            _decoupledWaterTime = wrappedTarget;
+                            _sleepGraceEndTime = Mathf.Max(_sleepGraceEndTime, Time.time + InitialSyncGraceSeconds);
+                        }
+                    }
+                    else if (absDiff > MinDriftEpsilonSeconds)
+                    {
+                        double maxStep = WaterTimeConvergenceRate * realDt;
+                        if (absDiff <= maxStep)
+                            _decoupledWaterTime = wrappedTarget;
+                        else
+                            _decoupledWaterTime = (_decoupledWaterTime + Math.Sign(diff) * maxStep) % DaySecondsDouble;
 
-                    if (_decoupledWaterTime < 0.0)
-                        _decoupledWaterTime += DaySecondsDouble;
+                        if (_decoupledWaterTime < 0.0)
+                            _decoupledWaterTime += DaySecondsDouble;
+                    }
                 }
             }
 
